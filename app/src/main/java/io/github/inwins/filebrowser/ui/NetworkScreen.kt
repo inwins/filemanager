@@ -43,6 +43,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Person
@@ -325,6 +327,7 @@ private fun RemoteProfileDialog(
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
+    var advanced by remember(initial) { mutableStateOf(false) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -369,22 +372,27 @@ private fun RemoteProfileDialog(
             else -> null
         }
         if (error != null || parsedPort == null) return null
+        val trimmedHost = host.trim()
+        val trimmedShare = share.trim()
+        val useGuest = protocol == RemoteProtocol.SMB && guest
+        val useKey = protocol == RemoteProtocol.SFTP && authMethod == RemoteAuthMethod.KEY
+        val generatedName = if (trimmedShare.isNotBlank()) "$trimmedHost/$trimmedShare" else trimmedHost
         return RemoteProfile(
             id = initial?.id ?: UUID.randomUUID().toString(),
-            name = name.ifBlank { host },
+            name = name.ifBlank { generatedName },
             protocol = protocol,
-            host = host.trim(),
+            host = trimmedHost,
             port = parsedPort,
-            username = username.trim(),
-            password = password,
-            domain = domain.trim(),
-            share = share.trim(),
+            username = if (useGuest) "" else username.trim(),
+            password = if (useGuest || useKey) "" else password,
+            domain = if (protocol == RemoteProtocol.SMB && !useGuest) domain.trim() else "",
+            share = if (protocol == RemoteProtocol.SMB) trimmedShare else "",
             rootPath = rootPath.trim().ifBlank { "/" },
-            authMethod = authMethod,
-            privateKeyPath = privateKeyPath,
-            keyPassphrase = keyPassphrase,
-            hostKeyFingerprint = hostKeyFingerprint.trim(),
-            guest = protocol == RemoteProtocol.SMB && guest,
+            authMethod = if (protocol == RemoteProtocol.SFTP) authMethod else RemoteAuthMethod.PASSWORD,
+            privateKeyPath = if (protocol == RemoteProtocol.SFTP) privateKeyPath else "",
+            keyPassphrase = if (protocol == RemoteProtocol.SFTP) keyPassphrase else "",
+            hostKeyFingerprint = if (protocol == RemoteProtocol.SFTP) hostKeyFingerprint.trim() else "",
+            guest = useGuest,
         )
     }
 
@@ -417,14 +425,14 @@ private fun RemoteProfileDialog(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp),
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -447,7 +455,7 @@ private fun RemoteProfileDialog(
                     )
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RemoteProtocol.entries.forEach { value ->
                     FilterChip(
@@ -479,45 +487,31 @@ private fun RemoteProfileDialog(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
             ) {
-                SectionLabel(stringResource(R.string.network_server_section))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = host,
-                        onValueChange = { host = it; testResult = null },
-                        label = { Text(stringResource(R.string.network_host)) },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Filled.Dns, contentDescription = null) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = port,
-                        onValueChange = { port = it.filter(Char::isDigit) },
-                        label = { Text(stringResource(R.string.network_port)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.width(108.dp),
-                    )
-                }
+                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.network_name)) },
+                    value = host,
+                    onValueChange = { host = it; testResult = null },
+                    label = { Text(stringResource(R.string.network_host)) },
+                    placeholder = { Text("192.168.1.10") },
                     singleLine = true,
+                    leadingIcon = { Icon(Icons.Filled.Dns, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (protocol == RemoteProtocol.SMB) {
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = share,
                         onValueChange = { share = it; testResult = null },
                         label = { Text(stringResource(R.string.network_share)) },
+                        placeholder = { Text("public") },
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
-                SectionLabel(stringResource(R.string.network_login_section))
                 if (protocol == RemoteProtocol.SFTP) {
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RemoteAuthMethod.entries.forEach { method ->
                             FilterChip(
@@ -545,25 +539,9 @@ private fun RemoteProfileDialog(
                         }
                     }
                 }
-                if (protocol == RemoteProtocol.SMB) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.network_guest))
-                            Text(
-                                stringResource(R.string.network_guest_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(checked = guest, onCheckedChange = { guest = it; testResult = null })
-                    }
-                }
+
                 if (!(protocol == RemoteProtocol.SMB && guest)) {
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it; testResult = null },
@@ -572,6 +550,7 @@ private fun RemoteProfileDialog(
                         leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Spacer(Modifier.height(8.dp))
                     if (protocol == RemoteProtocol.SFTP && authMethod == RemoteAuthMethod.KEY) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -595,6 +574,7 @@ private fun RemoteProfileDialog(
                                 Text(stringResource(R.string.network_select_key))
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = keyPassphrase,
                             onValueChange = { keyPassphrase = it; testResult = null },
@@ -632,36 +612,95 @@ private fun RemoteProfileDialog(
                         )
                     }
                 }
-                if (protocol == RemoteProtocol.SMB) {
-                    OutlinedTextField(
-                        value = domain,
-                        onValueChange = { domain = it; testResult = null },
-                        label = { Text(stringResource(R.string.network_domain)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { advanced = !advanced }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.network_advanced),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Icon(
+                        if (advanced) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
-                SectionLabel(stringResource(R.string.network_path_section))
-                OutlinedTextField(
-                    value = rootPath,
-                    onValueChange = { rootPath = it; testResult = null },
-                    label = { Text(stringResource(R.string.network_root_path)) },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (protocol == RemoteProtocol.SFTP) {
+                if (advanced) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = port,
+                            onValueChange = { port = it.filter(Char::isDigit) },
+                            label = { Text(stringResource(R.string.network_port)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.width(108.dp),
+                        )
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text(stringResource(R.string.network_name)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (protocol == RemoteProtocol.SMB) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = domain,
+                            onValueChange = { domain = it; testResult = null },
+                            label = { Text(stringResource(R.string.network_domain)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.network_guest))
+                                Text(
+                                    stringResource(R.string.network_guest_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(checked = guest, onCheckedChange = { guest = it; testResult = null })
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
-                        value = hostKeyFingerprint,
-                        onValueChange = { hostKeyFingerprint = it; testResult = null },
-                        label = { Text(stringResource(R.string.network_host_fingerprint)) },
-                        placeholder = { Text("SHA256:...") },
-                        supportingText = { Text(stringResource(R.string.network_fingerprint_hint)) },
+                        value = rootPath,
+                        onValueChange = { rootPath = it; testResult = null },
+                        label = { Text(stringResource(R.string.network_root_path)) },
                         singleLine = true,
-                        leadingIcon = { Icon(Icons.Filled.Fingerprint, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (protocol == RemoteProtocol.SFTP) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = hostKeyFingerprint,
+                            onValueChange = { hostKeyFingerprint = it; testResult = null },
+                            label = { Text(stringResource(R.string.network_host_fingerprint)) },
+                            placeholder = { Text("SHA256:...") },
+                            supportingText = { Text(stringResource(R.string.network_fingerprint_hint)) },
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Filled.Fingerprint, contentDescription = null) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
 
@@ -690,10 +729,10 @@ private fun RemoteProfileDialog(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(
@@ -716,16 +755,6 @@ private fun RemoteProfileDialog(
             }
         }
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

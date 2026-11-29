@@ -5,7 +5,7 @@
 GitHub：https://github.com/inwins
 技术栈：Kotlin + Jetpack Compose (Material 3)
 compileSdk 34 / minSdk 26 / targetSdk 34
-当前版本：1.10.3（versionCode 18）
+当前版本：1.10.4（versionCode 19）
 
 界面与交互参考主流文件管理器，使用原创代码实现。依赖统一走
 阿里云 Maven 镜像；如需拉取 GitHub 参考项目，建议使用 gitclone、ghproxy
@@ -92,7 +92,7 @@ compileSdk 34 / minSdk 26 / targetSdk 34
 9. 网络存储
    - 网络标签页支持 SMB2/SMB3 和 SFTP（密码或私钥登录）。
    - 添加/编辑/删除服务器；浏览共享目录、上传、下载、重命名、删除、属性。
-   - 添加/编辑对话框支持协议切换、测试连接、密码显隐、访客/域账号和可选 SHA-256 主机指纹。
+   - 添加/编辑对话框默认只显示主机、共享名、用户名和密码；端口、显示名称、域、访客、路径和指纹收进“高级设置”。
    - 局域网互传通过带随机令牌的本地 HTTP 页面工作，默认共享 Download/LanTransfer，可在前台服务中持续运行。
    - 服务器密码使用 Android Keystore 加密保存。
    - SMB 仅支持 SMB2/SMB3，不支持 SMB1。

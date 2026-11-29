@@ -403,10 +403,6 @@
     <string name="switch_to_network">Network</string>
     <string name="clipboard_from_local">From local storage</string>
     <string name="clipboard_from_network">From network storage</string>
-
-    <string name="network_server_section">Server</string>
-    <string name="network_login_section">Login</string>
-    <string name="network_path_section">Share and path</string>
     <string name="network_guest_hint">Leave username and password empty when the share allows guests.</string>
     <string name="network_fingerprint_hint">Optional SHA256 fingerprint, for example SHA256:AbCd...</string>
     <string name="network_test_connection">Test connection</string>
@@ -458,4 +454,5 @@
     <string name="lan_peer_cancel">Cancel</string>
     <string name="lan_peer_progress">%1$d%%</string>
     <string name="lan_peer_bytes">%1$s / %2$s</string>
+    <string name="network_advanced">Advanced</string>
 </resources>

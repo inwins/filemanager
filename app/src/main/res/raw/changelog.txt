@@ -1,3 +1,9 @@
+v1.10.4
+- Simplified the SMB/SFTP add and edit dialogs: only host, share, username and password are shown by default.
+- Port, display name, domain, guest/anonymous, remote path and SSH fingerprint are now under collapsible Advanced settings.
+- Display names are generated automatically when left blank, and irrelevant fields are cleared when switching protocol or guest mode.
+- Kept connection testing, password visibility and private-key selection.
+
 v1.10.3
 - Added a layered test strategy: pure unit tests, HTTP black-box contracts, service lifecycle, UDP discovery and Robolectric component tests.
 - Added JaCoCo reports and gates: 100% line coverage for pure path/model logic, and at least 95% line / 80% branch coverage for the LAN module.
