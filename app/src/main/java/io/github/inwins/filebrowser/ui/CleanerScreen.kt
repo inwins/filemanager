@@ -83,6 +83,7 @@ fun CleanerScreen(state: AppState, root: String) {
     var deleteLarge by remember { mutableStateOf<LargeFile?>(null) }
     var cleaning by remember { mutableStateOf(false) }
     var cleaningFreed by remember { mutableLongStateOf(0L) }
+    var confirmCleanCache by remember { mutableStateOf(false) }
 
     LaunchedEffect(tab, root, scanTick, state.refreshTick) {
         scanning = true
@@ -185,19 +186,7 @@ fun CleanerScreen(state: AppState, root: String) {
                 )
                 else -> CachePane(
                     entries = caches,
-                    onClean = {
-                        scope.launch {
-                            cleaning = true
-                            cleaningFreed = withContext(Dispatchers.IO) {
-                                StorageCleaner.cleanCaches(context)
-                            }
-                            cleaning = false
-                            state.showMessage(
-                                context.getString(R.string.cleaner_cleaned, Format.size(cleaningFreed))
-                            )
-                            scanTick++
-                        }
-                    },
+                    onClean = { confirmCleanCache = true },
                 )
             }
         }
@@ -249,6 +238,45 @@ fun CleanerScreen(state: AppState, root: String) {
             },
             dismissButton = {
                 TextButton(onClick = { deleteLarge = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmCleanCache) {
+        val total = caches.sumOf { it.size }
+        AlertDialog(
+            onDismissRequest = { confirmCleanCache = false },
+            title = { Text(stringResource(R.string.cleaner_cache)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.cleaner_clean_cache_message,
+                        Format.size(total),
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCleanCache = false
+                    scope.launch {
+                        cleaning = true
+                        cleaningFreed = withContext(Dispatchers.IO) {
+                            StorageCleaner.cleanCaches(context)
+                        }
+                        cleaning = false
+                        state.showMessage(
+                            context.getString(R.string.cleaner_cleaned, Format.size(cleaningFreed))
+                        )
+                        scanTick++
+                    }
+                }) {
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCleanCache = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },

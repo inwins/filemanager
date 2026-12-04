@@ -5,7 +5,7 @@
 GitHub：https://github.com/inwins
 技术栈：Kotlin + Jetpack Compose (Material 3)
 compileSdk 34 / minSdk 26 / targetSdk 34
-当前版本：1.10.4（versionCode 19）
+当前版本：1.11.0（versionCode 21）
 
 界面与交互参考主流文件管理器，使用原创代码实现。依赖统一走
 阿里云 Maven 镜像；如需拉取 GitHub 参考项目，建议使用 gitclone、ghproxy
@@ -91,8 +91,10 @@ compileSdk 34 / minSdk 26 / targetSdk 34
 
 9. 网络存储
    - 网络标签页支持 SMB2/SMB3 和 SFTP（密码或私钥登录）。
-   - 添加/编辑/删除服务器；浏览共享目录、上传、下载、重命名、删除、属性。
-   - 添加/编辑对话框默认只显示主机、共享名、用户名和密码；端口、显示名称、域、访客、路径和指纹收进“高级设置”。
+   - 添加/编辑/删除服务器；SMB 可在连接后自动列出共享，所有共享以文件夹形式展示，也可在高级设置中手动填写共享名。
+   - 浏览共享目录、上传、下载、重命名、删除、属性；远程浏览页可切换共享。
+   - 添加/编辑对话框默认只显示主机、用户名和密码；共享名可留空，连接后自动列出共享供选择。
+   - 端口、显示名称、共享名、域、访客、路径和指纹收进“高级设置”。
    - 局域网互传通过带随机令牌的本地 HTTP 页面工作，默认共享 Download/LanTransfer，可在前台服务中持续运行。
    - 服务器密码使用 Android Keystore 加密保存。
    - SMB 仅支持 SMB2/SMB3，不支持 SMB1。
@@ -171,7 +173,7 @@ compileSdk 34 / minSdk 26 / targetSdk 34
 - 设备发现：UDP 报文解析、非法报文、端口占用、实际扫描。
 - 前台服务：启动/停止、无 root、STOP action、端口占用、URL 刷新。
 - 音频播放器：流缓存初始化、失败回退和停止清理。
-- 共 93 项测试。
+- 共 95 项测试。
 
 报告：app/build/reports/tests/testDebugUnitTest/index.html
 

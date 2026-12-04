@@ -97,6 +97,10 @@ class AudioPlayer(
         private set
     var lyricsLoading by mutableStateOf(false)
         private set
+    var shuffleEnabled by mutableStateOf(false)
+        private set
+    var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
+        private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var metadataJob: Job? = null
@@ -131,12 +135,14 @@ class AudioPlayer(
         })
         ticker = scope.launch {
             while (isActive) {
-                if (exo.mediaItemCount > 0) {
+                val active = exo.playbackState == Player.STATE_READY &&
+                    (isPlaying || isBuffering)
+                if (active && exo.mediaItemCount > 0) {
                     positionMs = exo.currentPosition.coerceAtLeast(0)
                     val duration = exo.duration
                     if (duration > 0) durationMs = duration
                 }
-                delay(400)
+                delay(if (active) 400 else 1000)
             }
         }
     }
@@ -150,7 +156,11 @@ class AudioPlayer(
             return
         }
         val item = items.getOrNull(startIndex)
-        val index = playable.indexOfFirst { it.path == item?.path }.coerceAtLeast(0)
+        val index = if (item != null) {
+            playable.indexOfFirst { it.sameItem(item) }.coerceAtLeast(0)
+        } else {
+            0
+        }
         queue = playable
         current = playable[index]
         currentIndex = index
@@ -190,6 +200,20 @@ class AudioPlayer(
 
     fun previous() {
         if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem()
+    }
+
+    fun toggleShuffle() {
+        shuffleEnabled = !shuffleEnabled
+        exo.shuffleModeEnabled = shuffleEnabled
+    }
+
+    fun cycleRepeat() {
+        repeatMode = when (repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        exo.repeatMode = repeatMode
     }
 
     fun seekTo(position: Long) {

@@ -36,6 +36,7 @@ import io.github.inwins.filebrowser.data.TrashStore
 import io.github.inwins.filebrowser.data.SortField
 import io.github.inwins.filebrowser.data.SortOrder
 import io.github.inwins.filebrowser.data.ViewMode
+import io.github.inwins.filebrowser.data.sameItem
 import io.github.inwins.filebrowser.ui.Screen
 import io.github.inwins.filebrowser.util.Paths
 import java.util.Locale
@@ -137,10 +138,12 @@ class AppState(context: Context) {
     }
 
     fun needsRoot(path: String): Boolean =
-        rootEnabled && rootAvailable && !runCatching { java.io.File(path).canRead() }.getOrDefault(false)
+        path.isNotBlank() && rootEnabled && rootAvailable &&
+            !runCatching { java.io.File(path).canRead() }.getOrDefault(false)
 
     fun needsRootForWrite(parentPath: String): Boolean =
-        rootEnabled && rootAvailable && !runCatching { java.io.File(parentPath).canWrite() }.getOrDefault(false)
+        parentPath.isNotBlank() && rootEnabled && rootAvailable &&
+            !runCatching { java.io.File(parentPath).canWrite() }.getOrDefault(false)
 
     fun listFiles(path: String, showHidden: Boolean, sort: io.github.inwins.filebrowser.data.SortSpec): List<FileItem> {
         return try {
@@ -286,6 +289,11 @@ class AppState(context: Context) {
         prefs.saveRemoteProfiles(remoteProfiles)
     }
 
+    fun updateRemoteShare(id: String, share: String) {
+        val profile = remoteProfile(id) ?: return
+        saveRemoteProfile(profile.copy(share = share))
+    }
+
     fun remoteProfile(id: String): RemoteProfile? = remoteProfiles.firstOrNull { it.id == id }
 
     fun updateReaderSettings(newSettings: ReaderSettings) {
@@ -429,7 +437,7 @@ class AppState(context: Context) {
             it.isAudio && (it.streamUrl != null || it.path.isNotBlank() || it.contentUri != null)
         }
             .ifEmpty { listOf(item) }
-        val index = audio.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+        val index = audio.indexOfFirst { it.sameItem(item) }.coerceAtLeast(0)
         audioPlayer.play(audio, index)
         if (backStack.last() !is Screen.AudioPlayer) navigate(Screen.AudioPlayer)
     }
@@ -654,7 +662,11 @@ class AppState(context: Context) {
                         continue
                     }
                 }
-                val ok = if (needsRoot(item.path)) RootShell.delete(item.path) else repository.deleteItem(item)
+                val ok = if (item.path.isNotBlank() && needsRoot(item.path)) {
+                    RootShell.delete(item.path)
+                } else {
+                    repository.deleteItem(item)
+                }
                 if (ok) success++
             }
             if (success == 0) null
@@ -895,7 +907,10 @@ class AppState(context: Context) {
         titleRes: Int,
         block: (update: (String) -> Unit, shouldContinue: () -> Boolean) -> String?,
     ) {
-        if (operation != null) return
+        if (operation != null) {
+            message = appContext.getString(R.string.operation_busy)
+            return
+        }
         operation = OperationState(appContext.getString(titleRes))
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             var result: String? = null

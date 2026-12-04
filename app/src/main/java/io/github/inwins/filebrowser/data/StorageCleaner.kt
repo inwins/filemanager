@@ -18,6 +18,8 @@ data class LargeFile(val file: File, val size: Long)
 data class CacheEntry(val label: String, val dir: File, val size: Long)
 
 object StorageCleaner {
+    private val ACTIVE_CACHE_DIRS = setOf("audio_stream_cache", "remote_upload", "root_preview")
+
     fun findDuplicates(
         root: File,
         onProgress: (Int) -> Unit = {},
@@ -90,6 +92,7 @@ object StorageCleaner {
     fun cleanCaches(context: Context): Long {
         var freed = 0L
         context.cacheDir?.listFiles()?.forEach {
+            if (it.name in ACTIVE_CACHE_DIRS) return@forEach
             freed += FileOps.folderSize(it)
             FileOps.deleteRecursive(it)
         }

@@ -276,7 +276,6 @@
     <string name="network_share">Share name</string>
     <string name="network_root_path">Remote path</string>
     <string name="network_host_required">Host is required</string>
-    <string name="network_share_required">Share name is required</string>
     <string name="network_invalid_port">Invalid port</string>
     <string name="network_connecting">Connecting…</string>
     <string name="network_loading">Loading remote files…</string>
@@ -455,4 +454,16 @@
     <string name="lan_peer_progress">%1$d%%</string>
     <string name="lan_peer_bytes">%1$s / %2$s</string>
     <string name="network_advanced">Advanced</string>
+    <string name="network_switch_share">Switch share</string>
+    <string name="network_no_shares">No shares found</string>
+    <string name="network_share_load_failed">Could not load shares</string>
+    <string name="network_share_hint">Leave blank to choose a share after connecting.</string>
+    <string name="network_share_manual_hint">If the server cannot list shares, enter a share name under Advanced settings.</string>
+    <string name="network_shares">Shares</string>
+    <string name="operation_busy">Another operation is already running</string>
+    <string name="retry">Retry</string>
+    <string name="audio_shuffle">Shuffle</string>
+    <string name="audio_repeat">Repeat</string>
+    <string name="video_play_failed">Cannot play this video</string>
+    <string name="cleaner_clean_cache_message">Delete cached files? About %1$s will be freed. Active playback caches are kept.</string>
 </resources>

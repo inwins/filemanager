@@ -48,12 +48,24 @@ data class FileItem(
 
     companion object {
         val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "svg", "avif")
+
         val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "avi", "mov", "wmv", "flv", "3gp", "m4v", "ts")
         val AUDIO_EXTS = setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "opus", "wma", "amr")
         val ARCHIVE_EXTS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz", "iso")
         val TEXT_EXTS = setOf("txt", "md", "json", "xml", "html", "htm", "css", "js", "kt", "java", "py", "c", "h", "cpp", "sh", "log", "csv", "yml", "yaml", "ini", "conf", "properties")
         val DOC_EXTS = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "rtf", "odt", "ods", "odp", "epub")
     }
+}
+
+fun FileItem.sameItem(other: FileItem): Boolean = when {
+    path.isNotBlank() && other.path.isNotBlank() -> path == other.path
+    !streamCacheKey.isNullOrBlank() && !other.streamCacheKey.isNullOrBlank() ->
+        streamCacheKey == other.streamCacheKey
+    !streamUrl.isNullOrBlank() && !other.streamUrl.isNullOrBlank() ->
+        streamUrl == other.streamUrl
+    !contentUri.isNullOrBlank() && !other.contentUri.isNullOrBlank() ->
+        contentUri == other.contentUri
+    else -> name == other.name && size == other.size && lastModified == other.lastModified
 }
 
 data class StorageItem(

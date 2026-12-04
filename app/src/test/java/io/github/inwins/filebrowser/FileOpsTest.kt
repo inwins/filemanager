@@ -43,6 +43,32 @@ class FileOpsTest {
     }
 
     @Test
+    fun cancelledCopyRemovesPartialFile() {
+        val root = temp.newFolder("cancel")
+        val source = File(root, "big.bin").apply { writeBytes(ByteArray(256 * 1024) { it.toByte() }) }
+        val target = File(root, "copy.bin")
+        var checks = 0
+
+        assertFalse(FileOps.copyRecursive(source, target, shouldContinue = { checks++ < 2 }))
+        assertFalse(target.exists())
+        assertTrue(source.exists())
+    }
+
+    @Test
+    fun cancelledDirectoryCopyRemovesPartialTree() {
+        val root = temp.newFolder("cancelDir")
+        val source = File(root, "tree").apply { mkdirs() }
+        File(source, "one.txt").writeText("one")
+        File(source, "two.txt").writeText("two")
+        val target = File(root, "tree-copy")
+        var checks = 0
+
+        assertFalse(FileOps.copyRecursive(source, target, shouldContinue = { checks++ < 2 }))
+        assertFalse(target.exists())
+        assertTrue(source.exists())
+    }
+
+    @Test
     fun uniqueNames() {
         val dir = temp.newFolder("unique")
         val first = File(dir, "photo.jpg").apply { writeText("1") }

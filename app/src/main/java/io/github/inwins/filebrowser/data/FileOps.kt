@@ -62,7 +62,12 @@ object FileOps {
         val destCanonical = runCatching { dest.canonicalPath }.getOrElse { dest.absolutePath }
         if (srcCanonical == destCanonical) return false
         if (src.isDirectory && destCanonical.startsWith(srcCanonical + File.separator)) return false
-        return copyInternal(src, dest, onBytes, shouldContinue, HashSet())
+        val destExisted = dest.exists()
+        val ok = copyInternal(src, dest, onBytes, shouldContinue, HashSet())
+        if (!ok && !destExisted) {
+            runCatching { deleteRecursive(dest) }
+        }
+        return ok
     }
 
     private fun copyInternal(

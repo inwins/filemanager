@@ -29,6 +29,9 @@ import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
 import io.github.inwins.filebrowser.AppState
 import io.github.inwins.filebrowser.R
 import io.github.inwins.filebrowser.data.AudioPlayer
@@ -260,8 +264,7 @@ private fun CoverPane(
                 .weight(1f),
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
-            items(player.queue, key = { it.path.ifBlank { it.name } + it.lastModified }) { item ->
-                val index = player.queue.indexOf(item)
+            itemsIndexed(player.queue, key = { index, _ -> index }) { index, item ->
                 val selected = index == player.currentIndex
                 Row(
                     Modifier
@@ -440,34 +443,54 @@ private fun PlayerControls(player: AudioPlayer) {
                 .fillMaxWidth()
                 .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = { player.previous() }) {
+            IconButton(onClick = { player.toggleShuffle() }) {
                 Icon(
-                    Icons.Filled.SkipPrevious,
-                    contentDescription = stringResource(R.string.audio_previous),
-                    modifier = Modifier.size(34.dp),
+                    Icons.Filled.Shuffle,
+                    contentDescription = stringResource(R.string.audio_shuffle),
+                    modifier = Modifier.size(26.dp),
+                    tint = if (player.shuffleEnabled) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.width(24.dp))
-            FilledIconButton(
-                onClick = { player.toggle() },
-                modifier = Modifier.size(68.dp),
-            ) {
-                Icon(
-                    if (player.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(
-                        if (player.isPlaying) R.string.audio_pause else R.string.audio_play
-                    ),
-                    modifier = Modifier.size(36.dp),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { player.previous() }) {
+                    Icon(
+                        Icons.Filled.SkipPrevious,
+                        contentDescription = stringResource(R.string.audio_previous),
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+                Spacer(Modifier.width(16.dp))
+                FilledIconButton(
+                    onClick = { player.toggle() },
+                    modifier = Modifier.size(68.dp),
+                ) {
+                    Icon(
+                        if (player.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(
+                            if (player.isPlaying) R.string.audio_pause else R.string.audio_play
+                        ),
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+                Spacer(Modifier.width(16.dp))
+                IconButton(onClick = { player.next() }) {
+                    Icon(
+                        Icons.Filled.SkipNext,
+                        contentDescription = stringResource(R.string.audio_next),
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
             }
-            Spacer(Modifier.width(24.dp))
-            IconButton(onClick = { player.next() }) {
+            IconButton(onClick = { player.cycleRepeat() }) {
                 Icon(
-                    Icons.Filled.SkipNext,
-                    contentDescription = stringResource(R.string.audio_next),
-                    modifier = Modifier.size(34.dp),
+                    if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                    contentDescription = stringResource(R.string.audio_repeat),
+                    modifier = Modifier.size(26.dp),
+                    tint = if (player.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

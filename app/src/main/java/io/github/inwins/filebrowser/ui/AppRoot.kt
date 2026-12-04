@@ -177,6 +177,7 @@ fun AppRoot(state: AppState) {
                 is Screen.LanTransfer -> LanTransferScreen(state, current.path)
                 is Screen.LanPeer -> LanPeerScreen(state, current)
                 is Screen.RemoteBrowser -> RemoteBrowserScreen(state, current)
+                is Screen.RemoteShares -> RemoteSharesScreen(state, current.profileId)
                 is Screen.AudioPlayer -> AudioPlayerScreen(state)
                 is Screen.ArchivePreview -> ArchivePreviewScreen(state, current.path)
                 is Screen.Cleaner -> CleanerScreen(state, current.path)

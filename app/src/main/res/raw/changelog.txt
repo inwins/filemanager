@@ -1,3 +1,25 @@
+v1.11.0
+- Fixed SMB share discovery in release builds by keeping BouncyCastle MD4/HMAC provider mappings that R8 was stripping (NTLM failed with "no such algorithm: MD4").
+- Fixed audio opened from Categories or remote lists sometimes playing the first track by matching tracks with a stable identity.
+- Added shuffle and repeat modes (off / all / one) to the audio player; position polling now pauses when not playing.
+- Added remote SMB/SFTP sorting by name, size, modified date and type, ascending or descending.
+- Fixed overlapping remote operations clobbering each other's progress dialog; only one transfer runs at a time.
+- Failed remote connections now release opened sessions/sockets; SFTP channel access is serialized and streaming uses a dedicated channel.
+- Cancelled copies or moves now remove the unfinished destination file instead of leaving a truncated result.
+- Fixed deleting media items from Categories failing when root access is enabled.
+- Search results now support multi-select copy, cut, delete and share.
+- Added a confirmation before clearing caches, and active playback caches are skipped.
+- Video playback failures now show the reason; archive names are validated.
+- Local folder read errors offer a retry; remote stream failures are logged.
+- Added unit tests for stable track identity and cancelled-copy cleanup.
+
+v1.10.5
+- SMB add/edit no longer requires a share name; save it blank, connect, and choose from the discovered shares.
+- Added a Shares root page that lists every share as a folder, plus a Switch share action in the remote browser.
+- Moved the share name to Advanced settings for manual entry; connection testing validates the server and share list when it is blank.
+- If share discovery fails, the dialog suggests entering the share name manually under Advanced settings.
+- Added jcifs-ng for SMB share enumeration.
+
 v1.10.4
 - Simplified the SMB/SFTP add and edit dialogs: only host, share, username and password are shown by default.
 - Port, display name, domain, guest/anonymous, remote path and SSH fingerprint are now under collapsible Advanced settings.

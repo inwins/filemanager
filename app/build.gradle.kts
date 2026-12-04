@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.inwins.filebrowser"
         minSdk = 26
         targetSdk = 34
-        versionCode = 19
-        versionName = "1.10.4"
+        versionCode = 21
+        versionName = "1.11.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -207,6 +207,7 @@ dependencies {
     implementation("com.github.junrar:junrar:7.5.5")
     implementation("net.lingala.zip4j:zip4j:2.11.5")
     implementation("com.hierynomus:smbj:0.13.0")
+    implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
     implementation("com.github.mwiede:jsch:0.2.17")
 
     testImplementation("junit:junit:4.13.2")

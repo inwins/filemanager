@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -53,6 +56,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +81,7 @@ fun BrowserScreen(state: AppState, screen: Screen.Browser) {
     var items by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showSort by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
@@ -98,6 +103,7 @@ fun BrowserScreen(state: AppState, screen: Screen.Browser) {
         state.settings.sortOrder,
         state.settings.showHidden,
         state.refreshTick,
+        retryTick,
     ) {
         loading = true
         error = false
@@ -152,8 +158,10 @@ fun BrowserScreen(state: AppState, screen: Screen.Browser) {
         } else {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = { state.back() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    if (state.backStack.size > 1) {
+                        IconButton(onClick = { state.back() }) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                        }
                     }
                 },
                 title = {
@@ -189,7 +197,30 @@ fun BrowserScreen(state: AppState, screen: Screen.Browser) {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                error -> EmptyState(Icons.Filled.FolderOpen, stringResource(R.string.cannot_read), Modifier.fillMaxSize())
+                error -> Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.FolderOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(56.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        stringResource(R.string.cannot_read),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { retryTick++ }) {
+                        Text(stringResource(R.string.retry))
+                    }
+                }
                 items.isEmpty() -> EmptyState(
                     Icons.Filled.FolderOpen,
                     stringResource(R.string.empty_folder),
@@ -315,7 +346,7 @@ fun BrowserScreen(state: AppState, screen: Screen.Browser) {
                 SheetAction(
                     label = stringResource(R.string.paste),
                     icon = Icons.Filled.FolderZip,
-                    enabled = state.clipboard != null,
+                    enabled = state.clipboard != null || state.remoteClipboard != null,
                     onClick = { state.paste(screen.path) },
                 ),
             ),

@@ -1,6 +1,7 @@
 package io.github.inwins.filebrowser.stream
 
 import android.content.Context
+import android.util.Log
 import io.github.inwins.filebrowser.data.Prefs
 import io.github.inwins.filebrowser.data.RemoteFileSystems
 import io.github.inwins.filebrowser.util.StreamRange
@@ -185,7 +186,10 @@ object RemoteStreamServer {
                 }
                 output.flush()
             }
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            Log.w(TAG, "stream aborted for ${entry.remotePath}: ${error.message}")
+        } catch (error: Exception) {
+            Log.w(TAG, "stream failed for ${entry.remotePath}", error)
         } finally {
             runCatching { system.close() }
             runCatching { output.close() }
@@ -220,4 +224,5 @@ object RemoteStreamServer {
 
     private const val PORT_START = 18765
     private const val PORT_END = 18795
+    private const val TAG = "RemoteStreamServer"
 }

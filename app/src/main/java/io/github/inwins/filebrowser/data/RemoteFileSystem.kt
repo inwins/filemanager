@@ -25,6 +25,8 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.EnumSet
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.abs
 
 class RemoteException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -89,13 +91,18 @@ class SmbRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSystem
     private val share: DiskShare
 
     init {
+        var openedClient: SMBClient? = null
+        var openedConnection: Connection? = null
+        var openedSession: Session? = null
         try {
             val config = SmbConfig.builder()
                 .withTimeout(20, TimeUnit.SECONDS)
                 .withSoTimeout(30, TimeUnit.SECONDS)
                 .build()
-            client = SMBClient(config)
-            connection = client.connect(profile.host, profile.port)
+            val newClient = SMBClient(config)
+            openedClient = newClient
+            val newConnection = newClient.connect(profile.host, profile.port)
+            openedConnection = newConnection
             val auth = when {
                 profile.guest -> AuthenticationContext.guest()
                 profile.username.isBlank() -> AuthenticationContext.anonymous()
@@ -105,10 +112,18 @@ class SmbRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSystem
                     profile.domain.ifBlank { null },
                 )
             }
-            session = connection.authenticate(auth)
-            share = session.connectShare(profile.share) as? DiskShare
+            val newSession = newConnection.authenticate(auth)
+            openedSession = newSession
+            val newShare = newSession.connectShare(profile.share) as? DiskShare
                 ?: throw RemoteException("Not a disk share")
+            client = newClient
+            connection = newConnection
+            session = newSession
+            share = newShare
         } catch (error: Exception) {
+            runCatching { openedSession?.close() }
+            runCatching { openedConnection?.close() }
+            runCatching { openedClient?.close() }
             throw RemoteException(error.message ?: "SMB connection failed", error)
         }
     }
@@ -331,15 +346,19 @@ class SmbRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSystem
 class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSystem {
     private val session: SshSession
     private val channel: ChannelSftp
+    private val channelLock = ReentrantLock()
+    private var streamChannel: ChannelSftp? = null
 
     init {
+        var openedSession: SshSession? = null
         try {
             val jsch = JSch()
             val fingerprint = profile.hostKeyFingerprint.trim()
             if (fingerprint.isNotBlank()) {
                 jsch.hostKeyRepository = FingerprintHostKeyRepository(fingerprint)
             }
-            session = jsch.getSession(profile.username, profile.host, profile.port)
+            val newSession = jsch.getSession(profile.username, profile.host, profile.port)
+            openedSession = newSession
             if (profile.authMethod == RemoteAuthMethod.KEY) {
                 if (profile.privateKeyPath.isBlank()) {
                     throw RemoteException("Private key not selected")
@@ -348,24 +367,27 @@ class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSyste
                     profile.privateKeyPath,
                     profile.keyPassphrase.ifBlank { null },
                 )
-                session.setConfig("PreferredAuthentications", "publickey")
+                newSession.setConfig("PreferredAuthentications", "publickey")
             } else {
-                session.setPassword(profile.password)
-                session.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+                newSession.setPassword(profile.password)
+                newSession.setConfig("PreferredAuthentications", "password,keyboard-interactive")
             }
-            session.setConfig("StrictHostKeyChecking", if (fingerprint.isBlank()) "no" else "yes")
-            session.connect(20_000)
-            channel = session.openChannel("sftp") as ChannelSftp
-            channel.connect(20_000)
+            newSession.setConfig("StrictHostKeyChecking", if (fingerprint.isBlank()) "no" else "yes")
+            newSession.connect(20_000)
+            val newChannel = newSession.openChannel("sftp") as ChannelSftp
+            newChannel.connect(20_000)
+            session = newSession
+            channel = newChannel
         } catch (error: Exception) {
+            runCatching { openedSession?.disconnect() }
             throw RemoteException(error.message ?: "SFTP connection failed", error)
         }
     }
 
-    override fun list(path: String): List<RemoteEntry> {
+    override fun list(path: String): List<RemoteEntry> = channelLock.withLock {
         try {
             val entries = channel.ls(path)
-            return entries.mapNotNull { raw ->
+            entries.mapNotNull { raw ->
                 val entry = raw as? ChannelSftp.LsEntry ?: return@mapNotNull null
                 val name = entry.filename
                 if (name == "." || name == "..") return@mapNotNull null
@@ -389,7 +411,7 @@ class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSyste
         totalSize: Long,
         onBytes: (Long) -> Unit,
         shouldContinue: () -> Boolean,
-    ) {
+    ) = channelLock.withLock {
         try {
             FileOutputStream(dest).use { raw ->
                 val output = ProgressOutputStream(raw, onBytes, shouldContinue)
@@ -420,7 +442,7 @@ class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSyste
         totalSize: Long,
         onBytes: (Long) -> Unit,
         shouldContinue: () -> Boolean,
-    ) {
+    ) = channelLock.withLock {
         try {
             val progressInput = ProgressInputStream(input, onBytes, shouldContinue)
             channel.put(progressInput, destPath)
@@ -431,7 +453,7 @@ class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSyste
         }
     }
 
-    override fun mkdir(path: String) {
+    override fun mkdir(path: String) = channelLock.withLock {
         try {
             channel.mkdir(path)
         } catch (error: Exception) {
@@ -439,7 +461,7 @@ class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSyste
         }
     }
 
-    override fun delete(path: String, isDirectory: Boolean) {
+    override fun delete(path: String, isDirectory: Boolean) = channelLock.withLock {
         try {
             if (isDirectory) deleteRecursive(path) else channel.rm(path)
         } catch (error: Exception) {
@@ -459,7 +481,7 @@ class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSyste
         channel.rmdir(path)
     }
 
-    override fun rename(oldPath: String, newPath: String) {
+    override fun rename(oldPath: String, newPath: String) = channelLock.withLock {
         try {
             channel.rename(oldPath, newPath)
         } catch (error: Exception) {
@@ -467,8 +489,8 @@ class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSyste
         }
     }
 
-    override fun exists(path: String): Boolean {
-        return try {
+    override fun exists(path: String): Boolean = channelLock.withLock {
+        try {
             channel.stat(path)
             true
         } catch (_: Exception) {
@@ -477,10 +499,24 @@ class SftpRemoteFileSystem(private val profile: RemoteProfile) : RemoteFileSyste
     }
 
     override fun openStream(path: String, offset: Long): java.io.InputStream {
-        return channel.get(path, null, offset)
+        val ch = synchronized(this) { streamingChannel() }
+        return ch.get(path, null, offset)
+    }
+
+    private fun streamingChannel(): ChannelSftp {
+        val existing = streamChannel
+        if (existing != null && existing.isConnected) return existing
+        val created = session.openChannel("sftp") as ChannelSftp
+        created.connect(20_000)
+        streamChannel = created
+        return created
     }
 
     override fun close() {
+        synchronized(this) {
+            runCatching { streamChannel?.disconnect() }
+            streamChannel = null
+        }
         runCatching { channel.disconnect() }
         runCatching { session.disconnect() }
     }

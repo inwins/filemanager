@@ -927,11 +927,11 @@ fun ActionSheet(
 @Composable
 fun SortSheet(
     spec: SortSpec,
-    viewMode: ViewMode,
-    showHidden: Boolean,
+    viewMode: ViewMode? = null,
+    showHidden: Boolean? = null,
     onApply: (SortField, SortOrder) -> Unit,
-    onToggleView: () -> Unit,
-    onToggleHidden: () -> Unit,
+    onToggleView: (() -> Unit)? = null,
+    onToggleHidden: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -983,36 +983,40 @@ fun SortSheet(
                 Text(stringResource(R.string.descending), style = MaterialTheme.typography.bodyLarge)
             }
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleView() }
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    if (viewMode == ViewMode.LIST) stringResource(R.string.view_grid) else stringResource(R.string.view_list),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    if (viewMode == ViewMode.LIST) Icons.Filled.Apps else Icons.Filled.Article,
-                    contentDescription = null,
-                )
+            if (onToggleView != null && viewMode != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleView() }
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (viewMode == ViewMode.LIST) stringResource(R.string.view_grid) else stringResource(R.string.view_list),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        if (viewMode == ViewMode.LIST) Icons.Filled.Apps else Icons.Filled.Article,
+                        contentDescription = null,
+                    )
+                }
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleHidden() }
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.show_hidden),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                Checkbox(checked = showHidden, onCheckedChange = null)
+            if (onToggleHidden != null && showHidden != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleHidden() }
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.show_hidden),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Checkbox(checked = showHidden, onCheckedChange = null)
+                }
             }
             Row(
                 Modifier
@@ -1137,6 +1141,7 @@ fun ZipOptionsDialog(
     var name by remember { mutableStateOf(defaultName) }
     var password by remember { mutableStateOf("") }
     var splitMb by remember { mutableStateOf("0") }
+    val invalidName = name.isNotBlank() && !Paths.safeName(name.trim())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.zip_options)) },
@@ -1147,6 +1152,10 @@ fun ZipOptionsDialog(
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.zip_name)) },
                     singleLine = true,
+                    isError = invalidName,
+                    supportingText = if (invalidName) {
+                        { Text(stringResource(R.string.invalid_name)) }
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -1176,10 +1185,13 @@ fun ZipOptionsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onConfirm(name, password, splitMb.toIntOrNull() ?: 0)
-                onDismiss()
-            }) { Text(stringResource(R.string.ok)) }
+            TextButton(
+                onClick = {
+                    onConfirm(name.trim(), password, splitMb.toIntOrNull() ?: 0)
+                    onDismiss()
+                },
+                enabled = name.isNotBlank() && !invalidName,
+            ) { Text(stringResource(R.string.ok)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }

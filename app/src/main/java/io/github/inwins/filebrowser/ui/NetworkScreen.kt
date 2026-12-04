@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -107,8 +108,12 @@ import io.github.inwins.filebrowser.data.RemoteFileSystem
 import io.github.inwins.filebrowser.data.RemoteFileSystems
 import io.github.inwins.filebrowser.data.RemoteTransfer
 import io.github.inwins.filebrowser.data.RemoteProfile
+import io.github.inwins.filebrowser.data.SmbShareEnumerator
 import io.github.inwins.filebrowser.data.RemoteAuthMethod
 import io.github.inwins.filebrowser.data.RemoteProtocol
+import io.github.inwins.filebrowser.data.SortField
+import io.github.inwins.filebrowser.data.SortOrder
+import io.github.inwins.filebrowser.data.SortSpec
 import io.github.inwins.filebrowser.stream.RemoteStreamServer
 import io.github.inwins.filebrowser.stream.RemoteStreamService
 import io.github.inwins.filebrowser.stream.StreamRegistry
@@ -173,9 +178,13 @@ fun NetworkScreen(state: AppState) {
                         RemoteProfileCard(
                             profile = profile,
                             onClick = {
-                                state.navigate(
-                                    Screen.RemoteBrowser(profile.id, profile.rootPath.ifBlank { "/" })
-                                )
+                                if (profile.protocol == RemoteProtocol.SMB && profile.share.isBlank()) {
+                                    state.navigate(Screen.RemoteShares(profile.id))
+                                } else {
+                                    state.navigate(
+                                        Screen.RemoteBrowser(profile.id, profile.rootPath.ifBlank { "/" })
+                                    )
+                                }
                             },
                             onMore = { menuProfile = profile },
                         )
@@ -282,7 +291,7 @@ private fun RemoteProfileCard(profile: RemoteProfile, onClick: () -> Unit, onMor
             )
             Text(
                 "${profile.protocol} · ${profile.host}:${profile.port}" +
-                    if (profile.protocol == RemoteProtocol.SMB) "/${profile.share}" else "",
+                    if (profile.protocol == RemoteProtocol.SMB && profile.share.isNotBlank()) "/${profile.share}" else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -333,7 +342,6 @@ private fun RemoteProfileDialog(
     val scope = rememberCoroutineScope()
     val hostRequired = stringResource(R.string.network_host_required)
     val invalidPort = stringResource(R.string.network_invalid_port)
-    val shareRequired = stringResource(R.string.network_share_required)
     val keyRequired = stringResource(R.string.network_key_required)
     val keyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -366,7 +374,6 @@ private fun RemoteProfileDialog(
         error = when {
             host.isBlank() -> hostRequired
             parsedPort == null || parsedPort !in 1..65535 -> invalidPort
-            protocol == RemoteProtocol.SMB && share.isBlank() -> shareRequired
             protocol == RemoteProtocol.SFTP &&
                 authMethod == RemoteAuthMethod.KEY && privateKeyPath.isBlank() -> keyRequired
             else -> null
@@ -403,8 +410,12 @@ private fun RemoteProfileDialog(
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    RemoteFileSystems.open(candidate).use { system ->
-                        system.list(candidate.rootPath.ifBlank { "/" })
+                    if (candidate.protocol == RemoteProtocol.SMB && candidate.share.isBlank()) {
+                        SmbShareEnumerator.list(candidate)
+                    } else {
+                        RemoteFileSystems.open(candidate).use { system ->
+                            system.list(candidate.rootPath.ifBlank { "/" })
+                        }
                     }
                 }
             }
@@ -497,19 +508,6 @@ private fun RemoteProfileDialog(
                     leadingIcon = { Icon(Icons.Filled.Dns, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (protocol == RemoteProtocol.SMB) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = share,
-                        onValueChange = { share = it; testResult = null },
-                        label = { Text(stringResource(R.string.network_share)) },
-                        placeholder = { Text("public") },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
                 if (protocol == RemoteProtocol.SFTP) {
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -657,6 +655,17 @@ private fun RemoteProfileDialog(
                     if (protocol == RemoteProtocol.SMB) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
+                            value = share,
+                            onValueChange = { share = it; testResult = null },
+                            label = { Text(stringResource(R.string.network_share)) },
+                            placeholder = { Text("public") },
+                            supportingText = { Text(stringResource(R.string.network_share_hint)) },
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
                             value = domain,
                             onValueChange = { domain = it; testResult = null },
                             label = { Text(stringResource(R.string.network_domain)) },
@@ -788,6 +797,8 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
     var hashEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var markerEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var thumbUrls by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var remoteSort by remember { mutableStateOf(SortSpec()) }
+    var showRemoteSort by remember { mutableStateOf(false) }
 
     fun goUp() {
         if (currentPath == "/") {
@@ -813,11 +824,17 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
         if (message != null) state.showMessage(message)
     }
 
+    fun isBusy(): Boolean {
+        if (task == null) return false
+        state.showMessage(context.getString(R.string.operation_busy))
+        return true
+    }
+
     val uploadLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         val system = fs
-        if (system != null && uris.isNotEmpty()) {
+        if (system != null && uris.isNotEmpty() && !isBusy()) {
             scope.launch {
                 beginTask(context.getString(R.string.network_uploading), 0, context.getString(R.string.network_preparing), cancellable = true)
                 val tempDir = File(context.cacheDir, "remote_upload").apply { mkdirs() }
@@ -929,7 +946,9 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
                 .substringAfterLast('/')
                 .ifBlank { "file" }
             val parentPath = RemoteFileSystems.parent(entry.path)
-            val lrcSystem = runCatching { RemoteFileSystems.open(profile) }.getOrNull() ?: return@launchBackground
+            val lrcSystem = withContext(Dispatchers.IO) {
+                runCatching { RemoteFileSystems.open(profile) }.getOrNull()
+            } ?: return@launchBackground
             try {
                 val lrc = withContext(Dispatchers.IO) {
                     runCatching {
@@ -966,6 +985,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
             playRemoteAudio(entry, media)
             return
         }
+        if (isBusy()) return
         scope.launch {
             beginTask(context.getString(R.string.network_downloading), entry.size, entry.name)
             val cacheDir = File(
@@ -1026,6 +1046,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
 
     fun downloadToDevice(entry: RemoteEntry) {
         val system = fs ?: return
+        if (isBusy()) return
         scope.launch {
             beginTask(context.getString(R.string.network_downloading), entry.size, entry.name)
             val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -1124,6 +1145,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
     fun deleteSelected(items: List<RemoteEntry>) {
         val system = fs ?: return
         if (items.isEmpty()) return
+        if (isBusy()) return
         scope.launch {
             beginTask(
                 context.getString(R.string.delete_progress),
@@ -1164,6 +1186,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
         }
         val moving = remote.op == io.github.inwins.filebrowser.data.ClipboardOp.MOVE
         val total = remote.items.sumOf { if (it.isDirectory) 0L else it.size }
+        if (isBusy()) return
         scope.launch {
             beginTask(
                 context.getString(if (moving) R.string.move_progress else R.string.copy_progress),
@@ -1234,6 +1257,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
         }
         val moving = clip.op == io.github.inwins.filebrowser.data.ClipboardOp.MOVE
         val total = items.sumOf { if (it.isDirectory) 0L else File(it.path).length() }
+        if (isBusy()) return
         scope.launch {
             beginTask(
                 context.getString(if (moving) R.string.move_progress else R.string.copy_progress),
@@ -1301,6 +1325,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
 
     fun createFolder(name: String) {
         val system = fs ?: return
+        if (isBusy()) return
         scope.launch {
             beginTask(context.getString(R.string.processing), 0, name, cancellable = false)
             val ok = withContext(Dispatchers.IO) {
@@ -1319,6 +1344,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
 
     fun deleteRemote(entry: RemoteEntry) {
         val system = fs ?: return
+        if (isBusy()) return
         scope.launch {
             beginTask(context.getString(R.string.delete_progress), 0, entry.name, cancellable = false)
             val ok = withContext(Dispatchers.IO) {
@@ -1334,6 +1360,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
     fun renameRemote(entry: RemoteEntry, newName: String) {
         val system = fs ?: return
         val target = RemoteFileSystems.join(RemoteFileSystems.parent(entry.path), newName)
+        if (isBusy()) return
         scope.launch {
             beginTask(context.getString(R.string.rename_progress), 0, entry.name, cancellable = false)
             val ok = withContext(Dispatchers.IO) {
@@ -1405,6 +1432,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
     }
 
     val selectedEntries = entries.filter { it.path in selected }
+    val sortedEntries = remember(entries, remoteSort) { sortRemoteEntries(entries, remoteSort) }
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         if (selected.isNotEmpty()) {
             SelectionActionBar(
@@ -1441,7 +1469,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
                     Text(profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         "${profile.protocol} · ${profile.host}:${profile.port}" +
-                            if (profile.protocol == RemoteProtocol.SMB) "/${profile.share}" else "",
+                            if (profile.protocol == RemoteProtocol.SMB && profile.share.isNotBlank()) "/${profile.share}" else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1449,6 +1477,14 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
                 }
             },
             actions = {
+                if (profile.protocol == RemoteProtocol.SMB && profile.share.isNotBlank()) {
+                    IconButton(onClick = { state.navigate(Screen.RemoteShares(profile.id)) }) {
+                        Icon(
+                            Icons.Filled.FolderShared,
+                            contentDescription = stringResource(R.string.network_switch_share),
+                        )
+                    }
+                }
                 IconButton(onClick = { state.navigate(Screen.Browser(state.lastBrowserPath)) }) {
                     Icon(Icons.Filled.Smartphone, contentDescription = stringResource(R.string.switch_to_local))
                 }
@@ -1457,6 +1493,9 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
                 }
                 IconButton(onClick = { refreshTick++ }) {
                     Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
+                }
+                IconButton(onClick = { showRemoteSort = true }) {
+                    Icon(Icons.Filled.Sort, contentDescription = stringResource(R.string.sort))
                 }
                 IconButton(onClick = { showNewFolder = true }) {
                     Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.new_folder))
@@ -1514,7 +1553,7 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
-                    items(entries, key = { it.path }) { entry ->
+                    items(sortedEntries, key = { it.path }) { entry ->
                         val item = entry.toFileItem()
                         FileRow(
                             item = item.copy(thumbnailUrl = thumbUrls[entry.path]),
@@ -1684,6 +1723,14 @@ fun RemoteBrowserScreen(state: AppState, screen: Screen.RemoteBrowser) {
                     Text(stringResource(R.string.close))
                 }
             },
+        )
+    }
+
+    if (showRemoteSort) {
+        SortSheet(
+            spec = remoteSort,
+            onApply = { field, order -> remoteSort = SortSpec(field, order) },
+            onDismiss = { showRemoteSort = false },
         )
     }
 
@@ -1879,7 +1926,12 @@ private fun RemoteActionRow(
 }
 
 @Composable
-private fun RemoteBreadcrumb(path: String, rootLabel: String, onNavigate: (String) -> Unit) {
+internal fun RemoteBreadcrumb(
+    path: String,
+    rootLabel: String,
+    onNavigate: (String) -> Unit,
+    interactive: Boolean = true,
+) {
     val parts = remember(path, rootLabel) {
         val list = mutableListOf(rootLabel to "/")
         var current = ""
@@ -1902,7 +1954,9 @@ private fun RemoteBreadcrumb(path: String, rootLabel: String, onNavigate: (Strin
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable { onNavigate(target) }
+                    .then(
+                        if (interactive) Modifier.clickable { onNavigate(target) } else Modifier
+                    )
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 maxLines = 1,
             )
@@ -1961,4 +2015,24 @@ private fun uniqueRemoteName(fs: RemoteFileSystem, dir: String, name: String): S
         if (!fs.exists(RemoteFileSystems.join(dir, candidate))) return candidate
         index++
     }
+}
+
+private fun sortRemoteEntries(entries: List<RemoteEntry>, spec: SortSpec): List<RemoteEntry> {
+    val comparator = Comparator<RemoteEntry> { a, b ->
+        if (a.isDirectory != b.isDirectory) {
+            return@Comparator if (a.isDirectory) -1 else 1
+        }
+        val cmp = when (spec.field) {
+            SortField.NAME -> Format.naturalCompare(a.name, b.name)
+            SortField.SIZE -> a.size.compareTo(b.size)
+            SortField.DATE -> a.lastModified.compareTo(b.lastModified)
+            SortField.TYPE -> {
+                val typeCmp = a.name.substringAfterLast('.', "").lowercase()
+                    .compareTo(b.name.substringAfterLast('.', "").lowercase())
+                if (typeCmp != 0) typeCmp else Format.naturalCompare(a.name, b.name)
+            }
+        }
+        if (spec.order == SortOrder.DESC) -cmp else cmp
+    }
+    return entries.sortedWith(comparator)
 }
